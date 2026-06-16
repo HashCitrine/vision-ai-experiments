@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>multimodal-serving-lab · lab-ui</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --fg:#e6e8ee; --mut:#9aa3b2;
+          --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#388bfd; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:18px 24px; border-bottom:1px solid var(--line); display:flex;
+           align-items:baseline; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .root { color:var(--mut); font-size:12px; }
+  nav.tabs { display:flex; flex-wrap:wrap; gap:6px; padding:10px 24px;
+             border-bottom:1px solid var(--line); }
+  .tab { background:#1b1f27; border:1px solid var(--line); color:var(--mut); border-radius:8px;
+         padding:6px 12px; cursor:pointer; font:inherit; display:flex; align-items:center; gap:6px; }
+  .tab.active { color:var(--fg); border-color:var(--accent); background:#1f2733; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--mut); flex:0 0 auto; }
+  .dot.ready { background:var(--ok); } .dot.needs_setup { background:var(--warn); }
+  main { display:block; padding:20px 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px;
+          padding:14px 16px; max-width:760px; display:none; flex-direction:column; gap:10px; }
+  .card.active { display:flex; }
+  .card h2 { font-size:15px; margin:0; display:flex; align-items:center; gap:8px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); }
+  .badge.ready { color:var(--ok); border-color:var(--ok); }
+  .badge.needs_setup { color:var(--warn); border-color:var(--warn); }
+  .badge.unknown { color:var(--mut); }
+  .hints { font-size:12px; color:var(--warn); margin:0; padding-left:16px; }
+  .hints li { margin:2px 0; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  label { font-size:12px; color:var(--mut); display:flex; flex-direction:column; gap:3px; min-width:0; }
+  label.field { flex:1 1 150px; }
+  .field-name { color:var(--mut); font-size:12px; }
+  .field-help { color:#c3cad6; font-size:11px; line-height:1.35; max-width:100%; overflow-wrap:anywhere; }
+  .field-impact, .field-empty, .field-meta { color:var(--mut); font-size:11px; line-height:1.35; max-width:100%; overflow-wrap:anywhere; }
+  .field-empty { color:#b8a96f; }
+  /* Live Voice 설정: select를 한 줄에 정렬(grid + 상단 정렬)하고, 드롭다운에 이미 보이는
+     '허용값/기본값' 메타 줄은 숨겨 설명을 간결하게 유지한다. */
+  .lv-settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px 16px; align-items:start; }
+  .lv-settings .field { flex:none; }
+  .lv-settings select { width:100%; }
+  .lv-settings .field-meta, .lv-settings .field-empty { display:none; }
+  input, select, textarea { background:#0d0f14; color:var(--fg); border:1px solid var(--line);
+          border-radius:6px; padding:6px 8px; font:inherit; }
+  input[type=file] { max-width:100%; }
+  input[type=number] { width:90px; } input[type=checkbox] { width:auto; }
+  textarea { width:100%; min-height:46px; resize:vertical; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:6px;
+           padding:7px 12px; font:inherit; cursor:pointer; }
+  button.sec { background:#262b36; color:var(--fg); border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .status { font-size:12px; color:var(--mut); }
+  .status.running { color:var(--accent); } .status.succeeded { color:var(--ok); }
+  .status.failed { color:var(--bad); }
+  pre.log { background:#0a0c10; border:1px solid var(--line); border-radius:6px; margin:0;
+            padding:8px; font-size:11px; max-height:180px; overflow:auto; white-space:pre-wrap;
+            word-break:break-word; display:none; }
+  .artifacts { display:flex; flex-direction:column; gap:6px; }
+  .artifacts img, .artifacts video { max-width:100%; border-radius:6px; border:1px solid var(--line); }
+  .artifacts audio { width:100%; }
+  .artifacts a { color:var(--accent); font-size:12px; }
+  .muted { color:var(--mut); font-size:12px; }
+  .note { color:var(--mut); font-size:12px; margin:0; }
+  .section { border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+  .section h3 { font-size:13px; margin:0; font-weight:600; }
+  .artifact-card { background:#11141a; border:1px solid var(--line); border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .artifact-card strong { font-size:12px; }
+  .player-note { color:var(--warn); font-size:12px; }
+  .metrics { display:none; background:#10141b; border:1px solid var(--line); border-radius:8px; padding:10px; gap:8px; flex-direction:column; }
+  .metrics h3 { font-size:13px; margin:0; }
+  .metric-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; }
+  .metric { border:1px solid var(--line); border-radius:6px; padding:7px 8px; background:#0d0f14; min-width:0; }
+  .metric .k { color:var(--mut); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .metric .v { font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+  .metric .d { color:var(--mut); font-size:11px; line-height:1.35; margin-top:3px; overflow-wrap:anywhere; }
+  .resolved { color:var(--mut); font-size:12px; padding:4px 2px; overflow-wrap:anywhere; }
+  .metric-note { color:var(--mut); font-size:11px; line-height:1.4; margin:0; }
+  table.metric-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .metric-table th, .metric-table td { border-top:1px solid var(--line); padding:5px 6px; text-align:right; }
+  .metric-table th:first-child, .metric-table td:first-child { text-align:left; }
+  .conv { display:flex; flex-direction:column; gap:8px; max-height:340px; overflow:auto; padding:4px; }
+  .turn { border:1px solid var(--line); border-radius:8px; padding:7px 10px; max-width:88%; }
+  .turn .who { font-size:11px; color:var(--mut); margin-bottom:2px; }
+  .turn.user { align-self:flex-end; background:#16202b; }
+  .turn.assistant { align-self:flex-start; background:#11141a; }
+  .turn .txt { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .summary { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--mut); }
+  .summary b { color:var(--fg); font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>multimodal-serving-lab · lab-ui</h1>
+  <span class="root" id="root">…</span>
+  <span class="muted">동시 실행 1개 · 무거운 모델/런타임은 자동 설치하지 않습니다</span>
+</header>
+<nav class="tabs" id="tabs"></nav>
+<main id="cards"></main>
+
+<script>
+const $ = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const ext = n => (n.split('.').pop() || '').toLowerCase();
+const desc = {
+  'serve': '학습용 serving spine을 켜고 /infer 동작과 동시성 벤치마크를 확인합니다.',
+  'sd-gen': 'Stable Diffusion 이미지 생성을 실행하고 prompt, seed, 해상도, step 변화의 영향을 확인합니다.',
+  'video-gen': 'AnimateDiff 또는 Zeroscope로 짧은 비디오를 생성하고 프레임 수, fps, 해상도 설정을 조정합니다.',
+  'tts-gen': '텍스트를 Piper 음성으로 합성하고 wav 파일을 생성합니다. 실행 완료 후 브라우저에서 재생을 시도합니다.',
+  'stt-gen': '실제 음성 입력 전사와 TTS로 만든 음성을 다시 받아쓰는 왕복 검증을 분리해 실행합니다.',
+  'llm-serve': 'OpenAI 호환 LLM endpoint로 프롬프트를 보내고 첫 토큰 지연과 생성 처리량을 확인합니다.',
+  'voice-agent': '질문 텍스트를 입력 음성으로 합성한 뒤 STT, LLM, TTS를 한 턴으로 연결합니다. 응답 음성을 우선 재생합니다.',
+  'avatar-gen': '정지 영상 검증(static)과 실제 립싱크(wav2lip)를 분리해 실행합니다.'
+};
+
+async function jget(u){ const r = await fetch(u); return r.json(); }
+async function jpost(u, body){ const r = await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); return {ok:r.ok, status:r.status, data:await r.json().catch(()=>({}))}; }
+async function jpostForm(u, body){ const r = await fetch(u,{method:'POST',body}); return {ok:r.ok, status:r.status, data:await r.json().catch(()=>({}))}; }
+
+function paramMetaText(p){
+  const parts = [];
+  if (p.choices && p.choices.length) parts.push('허용값: ' + p.choices.join(', '));
+  if (p.min != null || p.max != null){
+    const lo = p.min != null ? p.min : '';
+    const hi = p.max != null ? p.max : '';
+    parts.push(`범위: ${lo}~${hi}`);
+  }
+  if (p.default != null) parts.push('기본 입력값: ' + p.default);
+  else parts.push('기본 입력값: 없음');
+  if (p.fallback) parts.push('입력하지 않으면 사용: ' + p.fallback);
+  return parts.join(' · ');
+}
+
+function appendParamHelp(wrap, p){
+  const meta = paramMetaText(p);
+  if (p.help) wrap.append($('span','field-help',p.help));
+  if (p.impact) wrap.append($('span','field-impact','영향: ' + p.impact));
+  if (meta) wrap.append($('span','field-meta',meta));
+  if (p.empty) wrap.append($('span','field-empty','입력하지 않으면: ' + p.empty));
+}
+
+function fieldLabel(p){
+  const wrap = $('label','field');
+  wrap.append($('span','field-name',p.name + (p.required?' *':'')));
+  return wrap;
+}
+
+function paramInput(p){
+  const wrap = fieldLabel(p);
+  let el;
+  if (p.type === 'bool'){ el = $('input'); el.type='checkbox'; if (p.default) el.checked = true; }
+  else if (p.type === 'choice'){ el = $('select');
+    const defaultLabel = p.default != null ? `(기본값: ${p.default})` : '(기본값)';
+    el.append(new Option(defaultLabel,''));
+    p.choices.forEach(c=>el.append(new Option(c,c)));
+    if (p.default != null) el.value = p.default; }
+  else if (p.type === 'int' || p.type === 'float'){ el = $('input'); el.type='number';
+    if (p.type==='float') el.step='0.1';
+    if (p.min != null) el.min = p.min;
+    if (p.max != null) el.max = p.max;
+    if (p.default != null) el.value = p.default;
+    if (p.placeholder) el.placeholder = p.placeholder; }
+  else if (p.type === 'intlist'){ el = $('input'); el.placeholder=p.placeholder || '예: 1 2 4 8';
+    if (p.default != null) el.value = p.default; }
+  else { el = $('input'); el.type='text'; if (p.default != null) el.value = p.default; if (p.placeholder) el.placeholder = p.placeholder; }
+  el.dataset.pname = p.name; el.dataset.ptype = p.type;
+  wrap.append(el); appendParamHelp(wrap, p); return wrap;
+}
+
+function textareaParam(p){
+  const w = fieldLabel(p);
+  w.style.flex = '1 1 100%';
+  const ta = $('textarea');
+  ta.dataset.pname = p.name;
+  ta.dataset.ptype = p.type;
+  ta.value = p.default ?? '';
+  if (p.placeholder) ta.placeholder = p.placeholder;
+  w.append(ta);
+  appendParamHelp(w, p);
+  return w;
+}
+
+function collectParams(card){
+  const out = {};
+  card.querySelectorAll('[data-pname]').forEach(el=>{
+    const n = el.dataset.pname, t = el.dataset.ptype;
+    if (t === 'bool'){ if (el.checked) out[n] = true; return; }
+    const v = el.value.trim(); if (v === '') return;
+    out[n] = v;
+  });
+  return out;
+}
+
+function artifactUrl(target, name){
+  return `/api/artifacts/${target}/${encodeURIComponent(name)}`;
+}
+
+function addArtifactCard(box, title, media, link){
+  const c = $('div','artifact-card');
+  c.append($('strong', null, title));
+  c.append(media);
+  if (link) c.append(link);
+  box.append(c);
+  return media;
+}
+
+function artifactLink(target, a){
+  const link = $('a', null, `${a.name} (${(a.size/1024).toFixed(0)} KB)`);
+  link.href = artifactUrl(target, a.name); link.target = '_blank';
+  return link;
+}
+
+function tryAutoplay(box, media, key){
+  if (!media || typeof media.play !== 'function' || box.dataset.autoplayed === key) return;
+  box.dataset.autoplayed = key;
+  media.play().catch(()=>{
+    const msg = $('div','player-note','브라우저 자동 재생이 차단되었습니다. 재생 버튼을 눌러 확인하세요.');
+    box.prepend(msg);
+  });
+}
+
+function makeMedia(target, a){
+  const url = artifactUrl(target, a.name);
+  const e = ext(a.name);
+  if (['png','jpg','jpeg','webp'].includes(e)){ const i=$('img'); i.src=url; return i; }
+  if (e === 'mp4'){ const v=$('video'); v.src=url; v.controls=true; return v; }
+  if (['wav','mp3','ogg'].includes(e)){ const au=document.createElement('audio'); au.src=url; au.controls=true; return au; }
+  return null;
+}
+
+function renderArtifacts(box, target, arts, final=false){
+  box.innerHTML = '';
+  if (!arts || !arts.length){ return; }
+  let playTarget = null, playKey = '';
+  if (target === 'voice-agent'){
+    const answer = arts.find(a=>a.role === 'answer_audio') || arts.find(a=>a.role === 'audio');
+    const question = arts.find(a=>a.role === 'question_audio');
+    if (answer){
+      playTarget = addArtifactCard(box, '응답 음성', makeMedia(target, answer), artifactLink(target, answer));
+      playKey = answer.name + ':' + answer.mtime;
+    }
+    if (question) addArtifactCard(box, '입력 음성', makeMedia(target, question), artifactLink(target, question));
+  } else if (target === 'tts-gen'){
+    const audio = arts.find(a=>a.role === 'audio');
+    if (audio){
+      playTarget = addArtifactCard(box, '합성 음성', makeMedia(target, audio), artifactLink(target, audio));
+      playKey = audio.name + ':' + audio.mtime;
+    }
+  } else if (target === 'avatar-gen'){
+    const video = arts.find(a=>a.role === 'avatar_video') || arts.find(a=>a.role === 'video');
+    const speech = arts.find(a=>a.role === 'speech_audio');
+    if (video) addArtifactCard(box, '아바타 영상', makeMedia(target, video), artifactLink(target, video));
+    if (speech) addArtifactCard(box, '합성 음성', makeMedia(target, speech), artifactLink(target, speech));
+  } else {
+    const top = arts[0];
+    const media = makeMedia(target, top);
+    if (media) addArtifactCard(box, '최근 산출물', media, artifactLink(target, top));
+  }
+  if (final) tryAutoplay(box, playTarget, playKey);
+  arts.slice(0,6).forEach(a=>{
+    box.append(artifactLink(target, a));
+  });
+}
+
+function renderMetrics(box, metrics, rows){
+  box.innerHTML = '';
+  const entries = Object.entries(metrics || {});
+  const hasRows = rows && rows.length;
+  if (!entries.length && !hasRows){ box.style.display = 'none'; return; }
+  box.style.display = 'flex';
+  box.append($('h3', null, '실행 지표'));
+  if (entries.length){
+    const grid = $('div','metric-grid');
+    entries.forEach(([_, m])=>{
+      const item = $('div','metric');
+      item.append($('div','k',m.label));
+      const value = m.unit ? `${formatMetricValue(m.value)} ${m.unit}` : formatMetricValue(m.value);
+      item.append($('div','v',value));
+      const detail = [m.help, m.direction].filter(Boolean).join(' ');
+      if (detail) item.append($('div','d',detail));
+      grid.append(item);
+    });
+    box.append(grid);
+  }
+  if (hasRows){
+    box.append($('p','metric-note','벤치마크 표: 동시성은 동시에 보낸 요청 수, 요청은 총 요청 수, wall은 전체 완료 시간, rps는 초당 처리량입니다. p50/p95/p99는 요청 지연 분포이며 낮을수록 좋고 p95/p99는 꼬리 지연을 보여줍니다.'));
+    const table = $('table','metric-table');
+    const headers = ['concurrency','requests','wall_s','rps','p50_ms','p95_ms','p99_ms'];
+    const head = $('tr');
+    headers.forEach(h=>head.append($('th', null, metricHeader(h))));
+    const thead = $('thead'); thead.append(head); table.append(thead);
+    const tbody = $('tbody');
+    rows.forEach(r=>{
+      const tr = $('tr');
+      headers.forEach(h=>tr.append($('td', null, formatMetricValue(r[h]))));
+      tbody.append(tr);
+    });
+    table.append(tbody); box.append(table);
+  }
+}
+
+function renderResolved(box, resolved){
+  box.querySelectorAll('.resolved').forEach(e=>e.remove());
+  if (!resolved || !Object.keys(resolved).length) return;
+  const keys = ['language','whisper_lang','stt_model','stt_model_actual','detected_language','language_probability','voice','melo_lang','system_source','pipeline_mode','serving_mode','s2s_backend','tts_backend'];
+  const line = keys
+    .filter(k => resolved[k] != null && String(resolved[k]) !== '')
+    .map(k => `${k}=${resolved[k]}`)
+    .join(' · ');
+  if (line) box.append($('div','resolved','적용값: ' + line));
+}
+
+function metricHeader(k){
+  return ({concurrency:'동시성',requests:'요청',wall_s:'wall(s)',rps:'rps',p50_ms:'p50(ms)',p95_ms:'p95(ms)',p99_ms:'p99(ms)'})[k] || k;
+}
+
+function formatMetricValue(v){
+  if (v == null) return '';
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000);
+  return String(v);
+}
+
+let pollTimer = {};
+function pollJob(jobId, card, statusEl, logEl, metricBox, artBox, target){
+  clearInterval(pollTimer[target]);
+  pollTimer[target] = setInterval(async ()=>{
+    const j = await jget(`/api/jobs/${jobId}`);
+    const final = j.status === 'succeeded' || j.status === 'failed';
+    statusEl.textContent = `상태: ${j.status}` + (j.returncode!=null?` (code ${j.returncode})`:'');
+    statusEl.className = 'status ' + j.status;
+    logEl.style.display = 'block'; logEl.textContent = j.log.join('\n'); logEl.scrollTop = logEl.scrollHeight;
+    if (metricBox) renderMetrics(metricBox, j.metrics, j.metric_rows);
+    if (artBox) renderArtifacts(artBox, target, j.artifacts, final);
+    if (final) clearInterval(pollTimer[target]);
+  }, 1000);
+}
+
+function makeCard(t, tabDot){
+  const card = $('div','card'); card.dataset.target = t.id;
+  const h = $('h2', null, t.label);
+  const badge = $('span','badge unknown','…'); h.append(badge);
+  card.append(h);
+  if (desc[t.id]) card.append($('p','note',desc[t.id]));
+  const hints = $('ul','hints'); hints.style.display='none'; card.append(hints);
+
+  // preflight — 카드 배지 + 탭 dot 동시 반영
+  jget(`/api/preflight/${t.id}`).then(pf=>{
+    badge.textContent = pf.status === 'ready' ? 'ready' : 'needs setup';
+    badge.className = 'badge ' + pf.status;
+    if (tabDot) tabDot.className = 'dot ' + pf.status;
+    const bad = pf.checks.filter(c=>!c.ok && c.hint);
+    if (bad.length){ hints.style.display='block'; bad.forEach(c=>hints.append($('li',null,`${c.name}: ${c.hint}`))); }
+  }).catch(()=>{ badge.textContent='preflight 실패'; });
+
+  const statusEl = $('div','status',''); const logEl = $('pre','log');
+  const metricBox = $('div','metrics');
+  const artBox = $('div','artifacts');
+
+  if (t.id === 'serve'){
+    buildServeCard(card, t, statusEl, logEl, metricBox);
+  } else if (t.id === 'stt-gen'){
+    buildSttCard(card, t, statusEl, logEl, metricBox);
+  } else if (t.id === 'avatar-gen'){
+    buildAvatarCard(card, t, statusEl, logEl, metricBox, artBox);
+  } else {
+    // 일반 파라미터 폼
+    const form = $('div','row');
+    t.params.forEach(p=>{
+      if (p.type === 'str' && (p.name==='prompt'||p.name==='text'||p.name==='ask'||p.name==='payload')){
+        form.append(textareaParam(p));
+      } else form.append(paramInput(p));
+    });
+    card.append(form);
+    const run = $('button', null, '실행');
+    run.onclick = async ()=>{
+      run.disabled = true; statusEl.textContent='제출 중…'; statusEl.className='status';
+      renderMetrics(metricBox, {}, []);
+      if (artBox) artBox.dataset.autoplayed = '';
+      const res = await jpost(`/api/jobs/${t.id}`, {params: collectParams(card)});
+      run.disabled = false;
+      if (!res.ok){ statusEl.textContent = '오류: ' + (res.data.detail||res.status); statusEl.className='status failed'; return; }
+      pollJob(res.data.job_id, card, statusEl, logEl, metricBox, t.produces_files?artBox:null, t.id);
+    };
+    const runRow = $('div','row'); runRow.append(run); card.append(runRow);
+    card.append(statusEl); card.append(metricBox); card.append(logEl);
+    if (t.produces_files) card.append(artBox);
+  }
+  return card;
+}
+
+function appendModelParams(fd, root){
+  const params = collectParams(root);
+  ['model','compute_type','device'].forEach(k=>{ if (params[k]) fd.append(k, params[k]); });
+}
+
+function buildSttCard(card, t, statusEl, logEl, metricBox){
+  const artBox = null;
+  const modelRow = $('div','row');
+  t.params.filter(p=>p.name !== 'from_tts').forEach(p=>modelRow.append(paramInput(p)));
+  card.append($('div','muted','모델 옵션')); card.append(modelRow);
+
+  const mic = $('div','section');
+  mic.append($('h3', null, '마이크 녹음 전사'));
+  mic.append($('p','note','브라우저에서 녹음한 PCM을 wav로 인코딩해 faster-whisper에 전달합니다.'));
+  const micRow = $('div','row');
+  const recBtn = $('button', null, '녹음 시작');
+  const stopBtn = $('button','sec','정지');
+  const sendRecBtn = $('button','sec','녹음 전사');
+  stopBtn.disabled = true; sendRecBtn.disabled = true;
+  const recAudio = document.createElement('audio'); recAudio.controls = true; recAudio.style.width = '100%';
+  let recording = null, recordedBlob = null;
+  if (!hasMicrophoneApi()){
+    mic.append($('p','player-note',microphoneUnavailableMessage()));
+  }
+  recBtn.onclick = async ()=>{
+    try {
+      recording = await startWavRecording();
+      recordedBlob = null; recAudio.removeAttribute('src');
+      recBtn.disabled = true; stopBtn.disabled = false; sendRecBtn.disabled = true;
+      statusEl.textContent = '녹음 중…'; statusEl.className = 'status running';
+    } catch(e) {
+      statusEl.textContent = '마이크 오류: ' + e.message; statusEl.className = 'status failed';
+    }
+  };
+  stopBtn.onclick = async ()=>{
+    recordedBlob = await recording.stop();
+    recAudio.src = URL.createObjectURL(recordedBlob);
+    recBtn.disabled = false; stopBtn.disabled = true; sendRecBtn.disabled = false;
+    statusEl.textContent = '녹음 완료'; statusEl.className = 'status';
+  };
+  sendRecBtn.onclick = async ()=>{
+    if (!recordedBlob) return;
+    const fd = new FormData(); fd.append('audio', recordedBlob, 'recording.wav'); appendModelParams(fd, modelRow);
+    await submitSttAudio(fd, statusEl, logEl, card);
+  };
+  micRow.append(recBtn, stopBtn, sendRecBtn); mic.append(micRow, recAudio); card.append(mic);
+
+  const upload = $('div','section');
+  upload.append($('h3', null, 'wav 업로드 전사'));
+  const file = $('input'); file.type = 'file'; file.accept = '.wav,audio/wav';
+  const uploadBtn = $('button', null, '업로드 전사');
+  uploadBtn.onclick = async ()=>{
+    if (!file.files.length){ statusEl.textContent = 'wav 파일을 선택하세요.'; statusEl.className='status failed'; return; }
+    const fd = new FormData(); fd.append('audio', file.files[0]); appendModelParams(fd, modelRow);
+    await submitSttAudio(fd, statusEl, logEl, card);
+  };
+  const uploadRow = $('div','row'); uploadRow.append(file, uploadBtn); upload.append(uploadRow); card.append(upload);
+
+  const round = $('div','section');
+  round.append($('h3', null, 'TTS→STT 왕복 검증'));
+  round.append($('p','note','입력 텍스트를 먼저 음성으로 합성한 뒤 그 음성을 다시 전사해 WER를 계산합니다.'));
+  const fromTts = t.params.find(p=>p.name === 'from_tts');
+  const w = fieldLabel(fromTts); w.style.flex='1 1 100%';
+  const ta = $('textarea'); ta.value = fromTts.default; if (fromTts.placeholder) ta.placeholder = fromTts.placeholder;
+  w.append(ta); appendParamHelp(w, fromTts);
+  const roundBtn = $('button', null, '왕복 실행');
+  roundBtn.onclick = async ()=>{
+    const params = collectParams(modelRow); params.from_tts = ta.value.trim();
+    statusEl.textContent='제출 중…'; statusEl.className='status';
+    renderMetrics(metricBox, {}, []);
+    const res = await jpost('/api/jobs/stt-gen', {params});
+    if (!res.ok){ statusEl.textContent = '오류: ' + (res.data.detail||res.status); statusEl.className='status failed'; return; }
+    pollJob(res.data.job_id, card, statusEl, logEl, metricBox, artBox, 'stt-gen');
+  };
+  const roundRow = $('div','row'); roundRow.append(roundBtn);
+  round.append(w, roundRow); card.append(round);
+  card.append(statusEl, metricBox, logEl);
+}
+
+async function submitSttAudio(fd, statusEl, logEl, card){
+  statusEl.textContent='제출 중…'; statusEl.className='status';
+  const metricBox = card.querySelector('.metrics');
+  renderMetrics(metricBox, {}, []);
+  const res = await jpostForm('/api/stt/audio', fd);
+  if (!res.ok){ statusEl.textContent = '오류: ' + (res.data.detail||res.status); statusEl.className='status failed'; return; }
+  pollJob(res.data.job_id, card, statusEl, logEl, metricBox, null, 'stt-gen');
+}
+
+async function startWavRecording(){
+  const stream = await getAudioStream();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const source = ctx.createMediaStreamSource(stream);
+  const processor = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  processor.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  source.connect(processor); processor.connect(ctx.destination);
+  return {
+    stop: async ()=>{
+      processor.disconnect(); source.disconnect(); stream.getTracks().forEach(t=>t.stop());
+      await ctx.close();
+      return encodeWav(chunks, ctx.sampleRate);
+    }
+  };
+}
+
+function hasMicrophoneApi(){
+  return Boolean(
+    (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) ||
+    navigator.getUserMedia ||
+    navigator.webkitGetUserMedia ||
+    navigator.mozGetUserMedia
+  );
+}
+
+function microphoneUnavailableMessage(){
+  if (window.isSecureContext) return '이 브라우저가 마이크 녹음을 지원하지 않습니다. wav 업로드 전사를 사용하세요.';
+  return '마이크 녹음은 보안 컨텍스트에서만 동작합니다. 같은 머신에서는 http://localhost:7860 또는 http://127.0.0.1:7860 으로 접속하고, 다른 기기에서는 HTTPS가 필요합니다.';
+}
+
+function getAudioStream(){
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+    return navigator.mediaDevices.getUserMedia({audio:true});
+  }
+  const legacy = navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia;
+  if (legacy){
+    return new Promise((resolve, reject)=>legacy.call(navigator, {audio:true}, resolve, reject));
+  }
+  throw new Error(microphoneUnavailableMessage());
+}
+
+function encodeWav(chunks, sampleRate){
+  const length = chunks.reduce((n,c)=>n+c.length,0);
+  const pcm = new Float32Array(length);
+  let offset = 0; chunks.forEach(c=>{ pcm.set(c, offset); offset += c.length; });
+  const bytes = 44 + pcm.length * 2;
+  const buffer = new ArrayBuffer(bytes);
+  const view = new DataView(buffer);
+  const write = (pos, s)=>{ for (let i=0; i<s.length; i++) view.setUint8(pos+i, s.charCodeAt(i)); };
+  write(0, 'RIFF'); view.setUint32(4, bytes - 8, true); write(8, 'WAVE');
+  write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  write(36, 'data'); view.setUint32(40, pcm.length * 2, true);
+  let p = 44;
+  for (let i=0; i<pcm.length; i++, p+=2){
+    const s = Math.max(-1, Math.min(1, pcm[i]));
+    view.setInt16(p, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([view], {type:'audio/wav'});
+}
+
+function buildAvatarCard(card, t, statusEl, logEl, metricBox, artBox){
+  const commonFields = ()=>{
+    const box = $('div','row');
+    ['text','prompt','device'].forEach(name=>{
+      const p = t.params.find(x=>x.name === name);
+      if (p.type === 'str'){
+        box.append(textareaParam(p));
+      } else box.append(paramInput(p));
+    });
+    return box;
+  };
+  const runAvatar = async (section, backend)=>{
+    const params = collectParams(section); params.backend = backend;
+    const textDefault = t.params.find(x=>x.name === 'text').default;
+    if (params.prompt && params.text === textDefault) delete params.text;
+    statusEl.textContent='제출 중…'; statusEl.className='status'; artBox.dataset.autoplayed = '';
+    renderMetrics(metricBox, {}, []);
+    const res = await jpost('/api/jobs/avatar-gen', {params});
+    if (!res.ok){ statusEl.textContent = '오류: ' + (res.data.detail||res.status); statusEl.className='status failed'; return; }
+    pollJob(res.data.job_id, card, statusEl, logEl, metricBox, artBox, 'avatar-gen');
+  };
+
+  const stat = $('div','section');
+  stat.append($('h3', null, '정지 영상 검증 (static)'));
+  stat.append($('p','note','ffmpeg로 정지 얼굴 이미지와 음성을 합쳐 mp4를 만듭니다. 입모양 모션은 없습니다.'));
+  const statFields = commonFields();
+  const statBtn = $('button', null, 'static 실행');
+  statBtn.onclick = ()=>runAvatar(statFields, 'static');
+  const statRow = $('div','row'); statRow.append(statBtn);
+  stat.append(statFields, statRow); card.append(stat);
+
+  const wav = $('div','section');
+  wav.append($('h3', null, '실제 립싱크 (wav2lip)'));
+  const wavHints = $('ul','hints'); wavHints.style.display = 'none'; wav.append(wavHints);
+  jget('/api/preflight/avatar-gen/wav2lip').then(pf=>{
+    const bad = pf.checks.filter(c=>!c.ok);
+    if (bad.length){ wavHints.style.display='block'; bad.forEach(c=>wavHints.append($('li', null, `${c.name}: ${c.hint}`))); }
+    else wav.append($('p','note','wav2lip 준비 완료'));
+  });
+  const wavFields = commonFields();
+  const wavBtn = $('button', null, 'wav2lip 실행');
+  wavBtn.onclick = ()=>runAvatar(wavFields, 'wav2lip');
+  const wavRow = $('div','row'); wavRow.append(wavBtn);
+  wav.append(wavFields, wavRow); card.append(wav);
+  card.append(statusEl, metricBox, logEl, artBox);
+}
+
+function buildServeCard(card, t, statusEl, logEl, metricBox){
+  const ctl = $('div','row');
+  const start = $('button', null, '서버 start');
+  const stop = $('button','sec'); stop.textContent='stop';
+  const health = $('button','sec'); health.textContent='/health';
+  const metrics = $('button','sec'); metrics.textContent='/metrics';
+  ctl.append(start, stop, health, metrics); card.append(ctl);
+
+  const out = $('pre','log'); out.style.display='block'; out.textContent='(서버 미기동)';
+  const refresh = async ()=>{ const s = await jget('/api/serve/status');
+    statusEl.textContent = s.running ? `running · ${s.url}` : '정지됨';
+    statusEl.className = 'status ' + (s.running?'succeeded':''); };
+  start.onclick = async ()=>{ await jpost('/api/serve/start'); setTimeout(refresh,600); };
+  stop.onclick = async ()=>{ await jpost('/api/serve/stop'); refresh(); };
+  health.onclick = async ()=>{ out.textContent = JSON.stringify((await jget('/api/serve/proxy/health')),null,2); };
+  metrics.onclick = async ()=>{ out.textContent = JSON.stringify((await jget('/api/serve/proxy/metrics')),null,2); };
+
+  // /infer 테스트
+  const inferRow = $('div','row');
+  const inp = $('input'); inp.type='text'; inp.placeholder='infer input (예: hello)'; inp.value='hello serving spine';
+  inp.style.flex='1';
+  const inferBtn = $('button', null, '/infer');
+  inferBtn.onclick = async ()=>{ const r = await jpost('/api/serve/proxy/infer',{input:inp.value});
+    out.textContent = JSON.stringify(r.data,null,2); };
+  inferRow.append(inp, inferBtn); card.append(inferRow);
+
+  // bench job
+  const benchRow = $('div','row');
+  t.params.forEach(p=>benchRow.append(paramInput(p)));
+  card.append($('div','muted','벤치마크 (bench.py — 서버 기동 후 실행):')); card.append(benchRow);
+  const benchBtn = $('button', null, 'bench 실행');
+  const benchStatus = $('div','status','');
+  benchBtn.onclick = async ()=>{
+    benchBtn.disabled=true; benchStatus.textContent='제출 중…';
+    renderMetrics(metricBox, {}, []);
+    const res = await jpost('/api/jobs/serve',{params:collectParams(benchRow.closest('.card'))});
+    benchBtn.disabled=false;
+    if(!res.ok){ benchStatus.textContent='오류: '+(res.data.detail||res.status); benchStatus.className='status failed'; return; }
+    pollJob(res.data.job_id, card, benchStatus, logEl, metricBox, null, 'serve');
+  };
+  const benchBtnRow = $('div','row'); benchBtnRow.append(benchBtn); card.append(benchBtnRow);
+  card.append(statusEl); card.append(benchStatus); card.append(metricBox); card.append(out); card.append(logEl);
+  refresh();
+}
+
+// Live Voice — target(subprocess) 패턴과 달리 동기 엔드포인트 + 대화 누적이라 수작업 카드.
+// 마이크 녹음/인코딩 유틸(startWavRecording/encodeWav/getAudioStream)을 그대로 재사용한다.
+async function buildLiveVoiceCard(){
+  const card = $('div','card');
+  const title = $('h2', null, ''); title.append($('span', null, 'Live Voice (대화)')); card.append(title);
+  card.append($('p','note','브라우저 마이크로 한 턴씩 말하면 STT→LLM→TTS로 응답합니다. 모델은 첫 턴에 로드 후 캐싱되어 이후 턴이 빨라집니다.'));
+
+  const micOk = hasMicrophoneApi();
+  if (!micOk) card.append($('p','hints', microphoneUnavailableMessage()));
+
+  // --- 설정(STT 모델/compute/device, Piper voice, LLM 모델) ---
+  // paramInput()으로 select+설명(help/impact)을 렌더하되, 정렬된 grid(.lv-settings)에 담아 정돈한다.
+  // 각 control.name은 /api/voice/live Form 필드명과 일치하므로 collectParams로 그대로 수집된다.
+  const setWrap = $('div','section'); setWrap.append($('h3', null, '설정'));
+  const settings = $('div','lv-settings'); setWrap.append(settings); card.append(setWrap);
+  const note = $('p','muted','멀티턴 메모리 사용 — 같은 세션의 이전 발화를 기억합니다.'); setWrap.append(note);
+  try {
+    const opt = await jget('/api/voice/live/options');
+    (opt.controls || []).forEach(p => {
+      // str(시스템 프롬프트)은 textarea로 렌더하고 grid 전체 폭을 차지하게 한다.
+      const f = p.type === 'str' ? textareaParam(p) : paramInput(p);
+      if (p.type === 'str') f.style.gridColumn = '1 / -1';
+      settings.append(f);
+    });
+  } catch(e){ note.textContent = '옵션 로드 실패: ' + e.message; }
+
+  // --- 녹음/전송/초기화 ---
+  const ctrlRow = $('div','row');
+  const recBtn = $('button', null, '● 녹음');
+  const stopBtn = $('button','sec','■ 정지'); stopBtn.disabled = true;
+  const clearBtn = $('button','sec','대화 비우기');
+  if (!micOk){ recBtn.disabled = true; stopBtn.disabled = true; }
+  ctrlRow.append(recBtn, stopBtn, clearBtn); card.append(ctrlRow);
+
+  const previewRow = $('div','row');
+  const preview = document.createElement('audio'); preview.controls = true; preview.style.maxWidth='100%';
+  previewRow.append($('span','muted','최근 녹음:'), preview); card.append(previewRow);
+
+  const statusEl = $('div','status',''); card.append(statusEl);
+
+  // --- 대화 내역 / 응답 음성 / 지표 / 세션 요약 ---
+  const conv = $('div','conv'); card.append(conv);
+  const respWrap = $('div','section'); respWrap.append($('h3', null, '응답 음성'));
+  const respAudio = document.createElement('audio'); respAudio.controls = true; respAudio.style.width='100%';
+  respWrap.append(respAudio); card.append(respWrap);
+
+  // --- 아바타(viseme-lite): 응답 오디오 진폭으로 입모양을 구동하는 오디오-only 레이어 ---
+  // sample/avatar.md의 HeadAudio(오디오만으로 립싱크) 방식 축약 — 음성 파이프라인과 독립이라
+  // cascade·s2s 출력 모두 동일하게 커버한다(서버 립싱크 모델 없이 거의 무지연).
+  const avatarWrap = $('div','section');
+  const avatarHead = $('div','row');
+  const avatarToggle = document.createElement('input'); avatarToggle.type='checkbox'; avatarToggle.id='lv-avatar-tog';
+  const avatarLabel = document.createElement('label'); avatarLabel.htmlFor='lv-avatar-tog';
+  avatarLabel.textContent=' 아바타 표시 (응답 음성에 입모양 동기)';
+  avatarHead.append($('h3', null, '아바타'), avatarToggle, avatarLabel);
+  const avatarCanvas = document.createElement('canvas'); avatarCanvas.width=220; avatarCanvas.height=220;
+  avatarCanvas.style.display='none'; avatarCanvas.style.background='#0b1020'; avatarCanvas.style.borderRadius='12px';
+  avatarWrap.append(avatarHead, avatarCanvas); card.append(avatarWrap);
+
+  let avatarCtx=null, avatarAnalyser=null, avatarData=null, avatarRAF=null;
+  function ensureAvatarAudio(){
+    if (avatarAnalyser) return;  // createMediaElementSource는 엘리먼트당 1회만 가능
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      avatarCtx = new AC();
+      const src = avatarCtx.createMediaElementSource(respAudio);
+      avatarAnalyser = avatarCtx.createAnalyser(); avatarAnalyser.fftSize = 1024;
+      avatarData = new Uint8Array(avatarAnalyser.fftSize);
+      src.connect(avatarAnalyser); avatarAnalyser.connect(avatarCtx.destination); // 그래프 경유해도 재생 유지
+    } catch(e){ /* 미지원/1회 제약 — 정적 얼굴만 표시 */ }
+  }
+  function drawAvatar(){
+    const g = avatarCanvas.getContext('2d'); const W=avatarCanvas.width, H=avatarCanvas.height;
+    let amp = 0;
+    if (avatarAnalyser){
+      avatarAnalyser.getByteTimeDomainData(avatarData);
+      let sum=0; for (let i=0;i<avatarData.length;i++){ const v=(avatarData[i]-128)/128; sum+=v*v; }
+      amp = Math.sqrt(sum/avatarData.length);
+    }
+    g.clearRect(0,0,W,H);
+    g.fillStyle='#ffd9b3'; g.beginPath(); g.ellipse(W/2,H/2,64,80,0,0,Math.PI*2); g.fill();   // 머리
+    g.fillStyle='#222'; g.beginPath();
+    g.arc(W/2-24,H/2-18,6,0,Math.PI*2); g.arc(W/2+24,H/2-18,6,0,Math.PI*2); g.fill();           // 눈
+    const open = Math.min(36, 3 + amp*180);                                                       // 입(진폭→개구)
+    g.fillStyle='#7a2b2b'; g.beginPath(); g.ellipse(W/2,H/2+34,24,open/2,0,0,Math.PI*2); g.fill();
+    avatarRAF = requestAnimationFrame(drawAvatar);
+  }
+  avatarToggle.onchange = ()=>{
+    if (avatarToggle.checked){
+      avatarCanvas.style.display='block';
+      ensureAvatarAudio();
+      if (avatarCtx && avatarCtx.state==='suspended') avatarCtx.resume().catch(()=>{});
+      if (!avatarRAF) drawAvatar();
+    } else {
+      avatarCanvas.style.display='none';
+      if (avatarRAF){ cancelAnimationFrame(avatarRAF); avatarRAF=null; }
+    }
+  };
+
+  const metricBox = $('div','metrics'); card.append(metricBox);
+  const summary = $('div','summary'); card.append(summary);
+
+  const sess = { turns:0, e2eSum:0, lastBottleneck:'-' };
+  const kv = (k,v)=>{ const s=$('span'); s.append(document.createTextNode(k+': ')); const b=document.createElement('b'); b.textContent=v; s.append(b); return s; };
+  function renderSummary(){
+    summary.innerHTML='';
+    const avg = sess.turns ? Math.round(sess.e2eSum/sess.turns)+' ms' : '-';
+    summary.append(kv('턴 수', sess.turns), kv('평균 E2E', avg), kv('최근 병목', sess.lastBottleneck));
+  }
+  renderSummary();
+  function addTurn(who, label, text){
+    const t = $('div','turn '+who);
+    t.append($('div','who', label), $('div','txt', text));
+    conv.append(t); conv.scrollTop = conv.scrollHeight;
+  }
+
+  let recording = null;
+  recBtn.onclick = async ()=>{
+    try {
+      recording = await startWavRecording();
+      preview.removeAttribute('src');
+      recBtn.disabled = true; stopBtn.disabled = false; clearBtn.disabled = true;
+      statusEl.textContent = '녹음 중…'; statusEl.className = 'status running';
+    } catch(e){ statusEl.textContent = '마이크 오류: ' + e.message; statusEl.className = 'status failed'; }
+  };
+  stopBtn.onclick = async ()=>{
+    stopBtn.disabled = true;
+    let blob;
+    try { blob = await recording.stop(); }
+    catch(e){ statusEl.textContent='녹음 중지 오류: '+e.message; statusEl.className='status failed'; recBtn.disabled=false; clearBtn.disabled=false; return; }
+    preview.src = URL.createObjectURL(blob);
+    statusEl.textContent = '전송·처리 중…'; statusEl.className = 'status running';
+    await sendTurn(blob);
+    recBtn.disabled = false; clearBtn.disabled = false;
+  };
+  clearBtn.onclick = async ()=>{
+    await jpost('/api/voice/live/reset');
+    conv.innerHTML=''; respAudio.removeAttribute('src'); renderMetrics(metricBox, {}, []);
+    sess.turns=0; sess.e2eSum=0; sess.lastBottleneck='-'; renderSummary();
+    statusEl.textContent='대화를 초기화했습니다.'; statusEl.className='status';
+  };
+
+  async function sendTurn(blob){
+    const fd = new FormData();
+    fd.append('audio', blob, 'live.wav');
+    // 카드의 모든 [data-pname] 컨트롤 수집 → {model,compute_type,device,voice,llm_model} (빈 값 생략).
+    Object.entries(collectParams(card)).forEach(([k, v]) => fd.append(k, v));
+    const res = await jpostForm('/api/voice/live', fd);
+    if (!res.ok){
+      statusEl.textContent = '오류: ' + (res.data.error || res.data.detail || res.status);
+      statusEl.className = 'status failed'; return;
+    }
+    const d = res.data;
+    if (!d.transcript){
+      statusEl.textContent = d.note || '전사 결과가 비었습니다.'; statusEl.className = 'status failed';
+      if (d.metrics) renderMetrics(metricBox, d.metrics, []);
+      renderResolved(metricBox, d.resolved);
+      return;
+    }
+    addTurn('user', '나' + (d.input_audio_s!=null?` · ${d.input_audio_s}s`:''), d.transcript);
+    addTurn('assistant', 'assistant' + (d.output_audio_s!=null?` · ${d.output_audio_s}s`:''), d.answer || '');
+    if (d.audio_url){
+      respAudio.src = d.audio_url + '?t=' + Date.now();
+      respAudio.play().catch(()=>{ statusEl.textContent='응답 생성됨 (자동재생 차단 — 재생 버튼을 누르세요)'; });
+    }
+    renderMetrics(metricBox, d.metrics, []);
+    renderResolved(metricBox, d.resolved);
+    sess.turns += 1;
+    if (d.metrics && d.metrics.e2e_ms) sess.e2eSum += Number(d.metrics.e2e_ms.value) || 0;
+    if (d.metrics && d.metrics.bottleneck) sess.lastBottleneck = d.metrics.bottleneck.value;
+    renderSummary();
+    statusEl.textContent = `완료 (턴 ${d.turn_id})`; statusEl.className = 'status succeeded';
+  }
+  return card;
+}
+
+// Moshi (full-duplex 라이브) — 파일→파일이 없어 자체 웹 UI(:8998)에서 실시간 대화.
+// lab-ui는 moshi_mlx.local_web 서버의 기동/정지/링크만 관리한다(serve 카드와 동일 패턴).
+function buildMoshiCard(){
+  const card = $('div','card');
+  const title = $('h2', null, ''); title.append($('span', null, 'Moshi (full-duplex 라이브)')); card.append(title);
+  card.append($('p','note','음성을 직접 처리하는 풀듀플렉스 모델입니다. 말 끊고 들어가기·맞장구가 자연스럽습니다. '
+    + '파일→파일이 아니라 실시간 대화라, 아래에서 서버를 켠 뒤 Moshi 자체 웹 UI에서 마이크로 대화합니다.'));
+  card.append($('p','hints','첫 기동 시 moshi_mlx(Python 3.12) 환경과 가중치(kyutai/moshika-mlx-q4, 수 GB)를 받습니다 — 시간이 걸립니다.'));
+
+  const row = $('div','row');
+  const qsel = document.createElement('select');
+  [['4','q4 (가벼움·기본)'],['8','q8 (정확)']].forEach(([v,l])=>{ const o=document.createElement('option'); o.value=v; o.textContent=l; qsel.append(o); });
+  const startBtn = $('button', null, '● Moshi 기동');
+  const stopBtn = $('button','sec','■ 정지'); stopBtn.disabled = true;
+  row.append($('span','muted','양자화:'), qsel, startBtn, stopBtn); card.append(row);
+
+  const statusEl = $('div','status',''); card.append(statusEl);
+  const linkRow = $('div','row');
+  const link = document.createElement('a'); link.href = 'http://localhost:8998'; link.target = '_blank';
+  link.textContent = 'http://localhost:8998 열기'; link.style.display='none';
+  linkRow.append($('span','muted','대화 화면:'), link); card.append(linkRow);
+  const logBox = $('pre','log',''); card.append(logBox);
+
+  let poll = null;
+  function setRunning(running, webUp){
+    startBtn.disabled = running; stopBtn.disabled = !running; qsel.disabled = running;
+    link.style.display = webUp ? 'inline' : 'none';
+  }
+  async function refresh(){
+    const r = await jget('/api/moshi/status');
+    if (!r) return;
+    setRunning(r.running, r.web_up);
+    if (r.running && !r.web_up) statusEl.textContent = '기동 중… (가중치 로딩/다운로드 대기 — :8998 준비되면 링크가 보입니다)', statusEl.className='status running';
+    else if (r.web_up) statusEl.textContent = '실행 중 — http://localhost:8998 에서 대화하세요.', statusEl.className='status succeeded';
+    else statusEl.textContent = '정지됨', statusEl.className='status';
+    if (r.log && r.log.length) logBox.textContent = r.log.slice(-40).join('\n');
+  }
+  startBtn.onclick = async ()=>{
+    startBtn.disabled = true; statusEl.textContent='기동 요청 중…'; statusEl.className='status running';
+    const res = await jpost('/api/moshi/start', {quant: Number(qsel.value)});
+    if (!res.ok){ statusEl.textContent='오류: '+(res.data.detail||res.status); statusEl.className='status failed'; startBtn.disabled=false; return; }
+    if (!poll) poll = setInterval(refresh, 2000);
+    refresh();
+  };
+  stopBtn.onclick = async ()=>{
+    stopBtn.disabled = true; statusEl.textContent='정지 중…'; statusEl.className='status';
+    await jpost('/api/moshi/stop', {});
+    refresh();
+  };
+  refresh();
+  return card;
+}
+
+// 모델 서비스(BentoML) — 모델을 1회 로드해 상주시키는 서비스(whisper-stt/piper-tts/csm-tts/melo-tts)를
+// 기동/정지/상태. Live Voice의 serving_mode=served(STT/Piper) 또는 s2s(csm/melo)가 이들을 호출한다.
+function buildServicesCard(){
+  const card = $('div','card');
+  const title = $('h2', null, ''); title.append($('span', null, '모델 서비스 (BentoML)')); card.append(title);
+  card.append($('p','note','모델을 1회 로드해 상주시키는 BentoML 서비스입니다. Live Voice에서 '
+    + 'serving_mode=served(STT/TTS) 또는 s2s=csm/melo를 쓰려면 먼저 여기서 기동하세요.'));
+  card.append($('p','hints','csm-tts와 melo-tts는 첫 기동 시 모델 다운로드/로딩에 시간이 걸릴 수 있습니다. '
+    + '경량 모델(whisper-stt/piper-tts)은 인프로세스 대비 HTTP 오버헤드가 있어 "인프로세스 vs 서빙" 비교 실측용입니다.'));
+
+  const services = [
+    {name:'whisper-stt', label:'STT · whisper (:3001)'},
+    {name:'piper-tts',   label:'TTS · piper (:3002)'},
+    {name:'csm-tts',     label:'TTS · CSM 표현형 (:3003)'},
+    {name:'melo-tts',    label:'TTS · Melo 다국어 (:3004)'},
+  ];
+  const rows = {};
+  let poll = null;
+  services.forEach(s=>{
+    const row = $('div','row');
+    const startBtn = $('button', null, '● 기동');
+    const stopBtn = $('button','sec','■ 정지'); stopBtn.disabled = true;
+    const status = $('span','status','');
+    row.append($('span','muted', s.label), startBtn, stopBtn, status); card.append(row);
+    rows[s.name] = {startBtn, stopBtn, status};
+    startBtn.onclick = async ()=>{
+      startBtn.disabled = true; status.textContent='기동 요청 중…'; status.className='status running';
+      const res = await jpost(`/api/svc/${s.name}/start`, {});
+      if (!res.ok){ status.textContent='오류: '+(res.data.detail||res.status); status.className='status failed'; startBtn.disabled=false; return; }
+      if (!poll) poll = setInterval(refresh, 2000); refresh();
+    };
+    stopBtn.onclick = async ()=>{
+      stopBtn.disabled = true; status.textContent='정지 중…'; status.className='status';
+      await jpost(`/api/svc/${s.name}/stop`, {}); refresh();
+    };
+  });
+  const logBox = $('pre','log',''); card.append(logBox);
+
+  async function refresh(){
+    const r = await jget('/api/svc'); if (!r) return;
+    (r.services||[]).forEach(st=>{
+      const el = rows[st.name]; if (!el) return;
+      el.startBtn.disabled = st.running; el.stopBtn.disabled = !st.running;
+      if (st.running && !st.up){
+        el.status.textContent = st.last_error ? `기동 실패 가능: ${st.last_error}` : '기동 중… (모델 로딩)';
+        el.status.className = st.last_error ? 'status failed' : 'status running';
+      }
+      else if (st.up){ el.status.textContent='실행 중'; el.status.className='status succeeded'; }
+      else {
+        el.status.textContent = st.last_error ? `정지됨 · 최근 오류: ${st.last_error}` : '정지됨';
+        el.status.className = st.last_error ? 'status failed' : 'status';
+      }
+    });
+    const logs = (r.services||[]).filter(s=>s.log && s.log.length)
+      .map(s=>`# ${s.name}\n`+s.log.slice(-12).join('\n')).join('\n\n');
+    if (logs) logBox.textContent = logs;
+  }
+  refresh();
+  return card;
+}
+
+(async function init(){
+  const h = await jget('/api/health');
+  document.getElementById('root').textContent = h.root;
+  const tabsEl = document.getElementById('tabs');
+  const cardsEl = document.getElementById('cards');
+
+  h.targets.forEach((t, idx)=>{
+    const tab = $('button','tab');
+    const dot = $('span','dot');
+    tab.append(dot, $('span', null, t.label));
+    const card = makeCard(t, dot);
+    tab.onclick = ()=>{
+      document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+      document.querySelectorAll('.card').forEach(x=>x.classList.remove('active'));
+      tab.classList.add('active'); card.classList.add('active');
+    };
+    tabsEl.append(tab); cardsEl.append(card);
+    if (idx === 0){ tab.classList.add('active'); card.classList.add('active'); }
+  });
+
+  // Live Voice 탭(수작업)
+  const lvTab = $('button','tab');
+  lvTab.append($('span','dot ready'), $('span', null, 'Live Voice'));
+  const lvCard = await buildLiveVoiceCard();
+  lvTab.onclick = ()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.card').forEach(x=>x.classList.remove('active'));
+    lvTab.classList.add('active'); lvCard.classList.add('active');
+  };
+  tabsEl.append(lvTab); cardsEl.append(lvCard);
+
+  // 모델 서비스(BentoML) 탭(수작업)
+  const svcTab = $('button','tab');
+  svcTab.append($('span','dot ready'), $('span', null, '모델 서비스'));
+  const svcCard = buildServicesCard();
+  svcTab.onclick = ()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.card').forEach(x=>x.classList.remove('active'));
+    svcTab.classList.add('active'); svcCard.classList.add('active');
+  };
+  tabsEl.append(svcTab); cardsEl.append(svcCard);
+
+  // Moshi (full-duplex 라이브) 탭(수작업)
+  const mTab = $('button','tab');
+  mTab.append($('span','dot ready'), $('span', null, 'Moshi 라이브'));
+  const mCard = buildMoshiCard();
+  mTab.onclick = ()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.card').forEach(x=>x.classList.remove('active'));
+    mTab.classList.add('active'); mCard.classList.add('active');
+  };
+  tabsEl.append(mTab); cardsEl.append(mCard);
+})();
+</script>
+</body>
+</html>
