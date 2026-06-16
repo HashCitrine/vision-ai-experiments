@@ -45,6 +45,12 @@ ROOT = LAB_UI.parent  # 저장소 루트 (multimodal-serving-lab)
 STATIC = LAB_UI / "static"
 UPLOADS = Path(tempfile.gettempdir()) / "multimodal-serving-lab" / "uploads"
 LOG_TAIL = 600  # 작업별 로그 보관 줄 수
+LAB_RUN_MODE = os.environ.get("LAB_RUN_MODE", "local").strip().lower()
+
+
+def container_mode() -> bool:
+    """Container mode treats model services as externally managed endpoints."""
+    return LAB_RUN_MODE == "container"
 
 
 # ---------------------------------------------------------------------------
@@ -1011,13 +1017,18 @@ def _serve_cfg() -> dict:
 _SC = _serve_cfg().get("server", {})
 SERVE_HOST = _SC.get("host", "127.0.0.1")
 SERVE_PORT = int(_SC.get("port", 8000))
-SERVE_URL = f"http://{SERVE_HOST}:{SERVE_PORT}"
+SERVE_URL = os.environ.get("SERVICE_SERVE_URL") or f"http://{SERVE_HOST}:{SERVE_PORT}"
 
 SERVE: dict[str, Any] = {"proc": None, "started_at": None, "log": deque(maxlen=LOG_TAIL)}
 SERVE_LOCK = threading.Lock()
 
 
 def _serve_running() -> bool:
+    if container_mode():
+        try:
+            return httpx.get(f"{SERVE_URL}/health", timeout=0.8).status_code < 500
+        except Exception:
+            return False
     proc = SERVE["proc"]
     return proc is not None and proc.poll() is None
 
@@ -1029,6 +1040,8 @@ def _serve_drain(proc):
 
 
 def serve_start() -> dict:
+    if container_mode():
+        return {"status": "external", "url": SERVE_URL, "managed": False}
     with SERVE_LOCK:
         if _serve_running():
             return {"status": "already_running", "url": SERVE_URL}
@@ -1059,6 +1072,8 @@ def _kill_group(proc, sig) -> None:
 
 
 def serve_stop() -> dict:
+    if container_mode():
+        return {"status": "external", "url": SERVE_URL, "managed": False}
     with SERVE_LOCK:
         proc = SERVE["proc"]
         if proc is None or proc.poll() is not None:
@@ -1148,11 +1163,13 @@ def moshi_stop() -> dict:
 # (bentoml serve 는 uv 부모 + 서버 자식 구조 → start_new_session + killpg 로 그룹 종료.)
 # ---------------------------------------------------------------------------
 SERVICES: dict[str, dict] = {
-    "whisper-stt": {"dir": "stt-gen", "target": "bento_service:WhisperSTT", "port": 3001, "extra": None},
-    "piper-tts":   {"dir": "tts-gen", "target": "bento_service:PiperTTS",   "port": 3002, "extra": None},
+    "piper-tts":   {"dir": "tts-gen", "target": "bento_service:PiperTTS",   "port": 3001, "extra": None,
+                    "url_env": "SERVICE_TTS_URL"},
+    "whisper-stt": {"dir": "stt-gen", "target": "bento_service:WhisperSTT", "port": 3002, "extra": None,
+                    "url_env": "SERVICE_STT_URL"},
     "csm-tts":     {"dir": "s2s-gen", "target": "bento_service:CSMTTS",     "port": 3003, "extra": "csm"},
     "melo-tts":    {"dir": "s2s-gen", "target": "bento_service:MeloTTS",    "port": 3004, "extra": None,
-                    "with": ["bentoml>=1.4", *MELO_WITH]},
+                    "with": ["bentoml>=1.4", *MELO_WITH], "url_env": "SERVICE_MELO_URL"},
 }
 SVC: dict[str, dict] = {
     name: {"proc": None, "started_at": None, "log": deque(maxlen=LOG_TAIL)} for name in SERVICES
@@ -1162,10 +1179,16 @@ _ERROR_RE = re.compile(r"(traceback|error|exception|runtimeerror|failed|no such 
 
 
 def _svc_url(name: str) -> str:
-    return f"http://127.0.0.1:{SERVICES[name]['port']}"
+    spec = SERVICES[name]
+    env_name = spec.get("url_env") or ("SERVICE_S2S_URL" if name == "csm-tts" else "")
+    if env_name and os.environ.get(env_name):
+        return os.environ[env_name]
+    return f"http://127.0.0.1:{spec['port']}"
 
 
 def _svc_running(name: str) -> bool:
+    if container_mode():
+        return _svc_up(name)
     proc = SVC[name]["proc"]
     return proc is not None and proc.poll() is None
 
@@ -1186,6 +1209,8 @@ def _svc_drain(name: str, proc):
 
 def svc_start(name: str) -> dict:
     spec = SERVICES[name]
+    if container_mode():
+        return {"status": "external", "url": _svc_url(name), "managed": False}
     with SVC_LOCK:
         if _svc_running(name):
             return {"status": "already_running", "url": _svc_url(name)}
@@ -1213,6 +1238,8 @@ def svc_start(name: str) -> dict:
 
 
 def svc_stop(name: str) -> dict:
+    if container_mode():
+        return {"status": "external", "url": _svc_url(name), "managed": False}
     with SVC_LOCK:
         proc = SVC[name]["proc"]
         if proc is None or proc.poll() is not None:
@@ -1236,6 +1263,7 @@ def svc_status(name: str) -> dict:
         "up": _svc_up(name),             # /readyz 응답하나(모델 로드 끝나 요청 가능)
         "url": _svc_url(name),
         "port": SERVICES[name]["port"],
+        "managed": not container_mode(),
         "extra": SERVICES[name]["extra"],
         "with": SERVICES[name].get("with", []),
         "started_at": SVC[name]["started_at"],
@@ -1260,6 +1288,7 @@ async def index():
 async def health():
     return {
         "root": str(ROOT),
+        "run_mode": LAB_RUN_MODE,
         "targets": [
             {"id": t, "label": meta["label"], "kind": meta["kind"],
              "params": _param_view(t, meta["params"]),
@@ -1416,6 +1445,7 @@ async def api_serve_status():
     return {
         "running": _serve_running(),
         "url": SERVE_URL,
+        "managed": not container_mode(),
         "started_at": SERVE["started_at"],
         "log": list(SERVE["log"]),
     }

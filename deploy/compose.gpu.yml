@@ -1,0 +1,99 @@
+services:
+  lab-ui:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.lab-ui
+    env_file:
+      - env.example
+    environment:
+      LAB_RUN_MODE: container
+      SERVICE_SERVE_URL: http://serve:8000
+      SERVICE_TTS_URL: http://piper-tts:3001
+      SERVICE_STT_URL: http://whisper-stt:3002
+      SERVICE_S2S_URL: http://csm-tts:3003
+      SERVICE_MELO_URL: http://melo-tts:3004
+    ports:
+      - "7860:7860"
+    volumes:
+      - lab-outputs:/outputs
+      - lab-cache:/cache
+    depends_on:
+      - serve
+
+  serve:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.uv-service
+      args:
+        PROJECT_DIR: serve
+    command: ["uv", "run", "uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+
+  piper-tts:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.uv-service
+      args:
+        PROJECT_DIR: tts-gen
+        UV_SYNC_ARGS: "--extra gpu"
+    command: ["uv", "run", "--extra", "gpu", "bentoml", "serve", "bento_service:PiperTTS", "--host", "0.0.0.0", "--port", "3001"]
+    environment:
+      PIPER_VOICE: ${PIPER_VOICE:-en_US-lessac-medium}
+      PIPER_CUDA: "1"
+      BENTO_WORKERS: ${BENTO_WORKERS:-1}
+    ports:
+      - "3001:3001"
+    volumes:
+      - ../tts-gen/models:/app/tts-gen/models:ro
+      - lab-cache:/cache
+    gpus: all
+    profiles:
+      - tts
+
+  whisper-stt:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.uv-service
+      args:
+        PROJECT_DIR: stt-gen
+    command: ["uv", "run", "bentoml", "serve", "bento_service:WhisperSTT", "--host", "0.0.0.0", "--port", "3002"]
+    environment:
+      STT_MODEL: ${STT_MODEL:-base.en}
+      STT_COMPUTE: ${STT_COMPUTE:-int8_float16}
+      STT_DEVICE: cuda
+      STT_LANGUAGE: ${STT_LANGUAGE:-auto}
+      BENTO_WORKERS: ${BENTO_WORKERS:-1}
+    ports:
+      - "3002:3002"
+    volumes:
+      - lab-cache:/cache
+    gpus: all
+    profiles:
+      - stt
+
+  csm-tts:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.uv-service
+      args:
+        PROJECT_DIR: s2s-gen
+        UV_SYNC_ARGS: "--extra csm"
+    command: ["uv", "run", "--extra", "csm", "bentoml", "serve", "bento_service:CSMTTS", "--host", "0.0.0.0", "--port", "3003"]
+    environment:
+      CSM_DIR: ${CSM_DIR:-/external/csm}
+      CSM_DEVICE: ${CSM_DEVICE:-cuda}
+      HF_TOKEN: ${HF_TOKEN}
+      BENTO_WORKERS: ${BENTO_WORKERS:-1}
+    ports:
+      - "3003:3003"
+    volumes:
+      - ${CSM_HOST_DIR:-../_external/csm}:/external/csm:ro
+      - lab-cache:/cache
+    gpus: all
+    profiles:
+      - s2s
+
+volumes:
+  lab-outputs:
+  lab-cache:

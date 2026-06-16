@@ -1,0 +1,16 @@
+FROM ghcr.io/astral-sh/uv:python3.11-bookworm-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy \
+    LAB_RUN_MODE=container \
+    HF_HOME=/cache/huggingface \
+    XDG_CACHE_HOME=/cache/xdg
+
+WORKDIR /app
+COPY . /app
+
+WORKDIR /app/lab-ui
+RUN uv sync --frozen
+
+EXPOSE 7860
+CMD ["uv", "run", "python", "app.py"]

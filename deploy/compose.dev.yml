@@ -1,0 +1,74 @@
+services:
+  lab-ui:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.lab-ui
+    env_file:
+      - env.example
+    environment:
+      LAB_RUN_MODE: container
+      SERVICE_SERVE_URL: http://serve:8000
+      SERVICE_TTS_URL: http://piper-tts:3001
+      SERVICE_STT_URL: http://whisper-stt:3002
+    ports:
+      - "7860:7860"
+    volumes:
+      - lab-outputs:/outputs
+      - lab-cache:/cache
+    depends_on:
+      - serve
+
+  serve:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.uv-service
+      args:
+        PROJECT_DIR: serve
+    command: ["uv", "run", "uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      SERVE_CONFIG: config.yaml
+    ports:
+      - "8000:8000"
+
+  piper-tts:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.uv-service
+      args:
+        PROJECT_DIR: tts-gen
+    command: ["uv", "run", "bentoml", "serve", "bento_service:PiperTTS", "--host", "0.0.0.0", "--port", "3001"]
+    environment:
+      PIPER_VOICE: ${PIPER_VOICE:-en_US-lessac-medium}
+      PIPER_CUDA: "0"
+      BENTO_WORKERS: ${BENTO_WORKERS:-1}
+    ports:
+      - "3001:3001"
+    volumes:
+      - ../tts-gen/models:/app/tts-gen/models:ro
+      - lab-cache:/cache
+    profiles:
+      - tts
+
+  whisper-stt:
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/Dockerfile.uv-service
+      args:
+        PROJECT_DIR: stt-gen
+    command: ["uv", "run", "bentoml", "serve", "bento_service:WhisperSTT", "--host", "0.0.0.0", "--port", "3002"]
+    environment:
+      STT_MODEL: ${STT_MODEL:-base.en}
+      STT_COMPUTE: ${STT_COMPUTE:-int8}
+      STT_DEVICE: ${STT_DEVICE:-auto}
+      STT_LANGUAGE: ${STT_LANGUAGE:-auto}
+      BENTO_WORKERS: ${BENTO_WORKERS:-1}
+    ports:
+      - "3002:3002"
+    volumes:
+      - lab-cache:/cache
+    profiles:
+      - stt
+
+volumes:
+  lab-outputs:
+  lab-cache:
